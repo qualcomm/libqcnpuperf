@@ -2,10 +2,12 @@
 
 libqcnpuperf is a lightweight libary providing apis to collect NPU Metrics.
 This library can be easily integrated into a simple console application or a profiling tools like NvTop or generate metrics for perfetto or integrate into CI loops or any other applications.
-This library provides 3 simple apis.
-qcom_dsp_init()
-qcom_dsp_get_prof_data()
-qcom_dsp_deinit()
+The API is context based, see [inc/qcom_dsp.h](inc/qcom_dsp.h):
+
+- `qcom_dsp_open()` / `qcom_dsp_close()`: open and release a DSP session
+- `qcom_dsp_get_prof_data()`: fetch a fresh profiling snapshot
+- `qcom_dsp_prof_get_*()`: read Q6 utilization and clock, HVX and HMX
+  utilization from a snapshot, and the Hexagon architecture version
 
 ## Branches
 
@@ -67,10 +69,31 @@ ls /dev/fastrpc*
 ## Usage
 
 ```c
-qcom_dsp_init();
-qcom_dsp_get_prof_data(...);
-qcom_dsp_deinit();
+#include <qcom_dsp.h>
+
+struct qcom_dsp_ctx *ctx = qcom_dsp_open(DSP_NPU0);
+if (!ctx) {
+    /* errno is set, e.g. ECONNREFUSED when not privileged */
+}
+
+int n;
+struct sysmon_query_prof_data *data = qcom_dsp_get_prof_data(ctx, &n);
+if (data && n > 0) {
+    float util = qcom_dsp_prof_get_q6_utilization(data);
+    unsigned int clk_khz = qcom_dsp_prof_get_q6_clock(data);
+}
+
+qcom_dsp_close(ctx);
 ```
+
+Build against the installed library with pkg-config:
+
+```bash
+cc app.c $(pkg-config --cflags --libs qcnpuperf)
+```
+
+See [examples/qcnpuperf_cli.c](examples/qcnpuperf_cli.c) for a complete
+example.
 
 ## Development
 
