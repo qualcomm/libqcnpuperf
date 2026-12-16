@@ -82,6 +82,150 @@ static int aee_to_errno(int err)
 }
 
 /*
+ * Domains that every libcdsprpc accepts by name.  Reported as the domain
+ * list when FastRPC can't enumerate domains itself.  Their status isn't
+ * known, so they're reported as up.
+ */
+static const struct qcom_dsp_domain legacy_domains[] = {
+    { .name = "adsp", .type = DSP_TYPE_LPASS, .status = 1 },
+    { .name = "cdsp", .type = DSP_TYPE_NSP,   .status = 1 },
+};
+
+#define NUM_LEGACY_DOMAINS (int)(sizeof(legacy_domains) / sizeof(legacy_domains[0]))
+
+/*
+ * remote_system_request() and its FASTRPC_GET_DOMAINS request first shipped
+ * in FastRPC 1.0.10, along with DOMAINS_LIST_FLAGS_TYPE_POS, which is what
+ * tells the headers apart.  The reference is weak so that the library still
+ * loads against an older libcdsprpc; it's NULL there.
+ */
+#ifdef DOMAINS_LIST_FLAGS_TYPE_POS
+#define HAVE_REMOTE_SYSTEM_REQUEST 1
+#pragma weak remote_system_request
+#endif
+
+struct domain_entry {
+    struct qcom_dsp_domain info;
+    int fastrpc_id; /* logical domain id from FastRPC, -1 if not listed by it */
+};
+
+/*
+ * Ask FastRPC for its domain list.  Returns 0 with a heap array in
+ * @p out (NULL when empty), 1 when FastRPC can't enumerate domains, or -1
+ * with errno set.
+ */
+static int fastrpc_list_domains(struct domain_entry **out, int *num)
+{
+#ifdef HAVE_REMOTE_SYSTEM_REQUEST
+    fastrpc_domain *d = NULL;
+    system_req_payload req;
+    int n = 0, i, tries;
+
+    if (!remote_system_request)
+        return 1;
+
+    /* The list can grow between the two calls; retry a few times. */
+    for (tries = 0; tries < 3; tries++) {
+        memset(&req, 0, sizeof(req));
+        req.id = FASTRPC_GET_DOMAINS;
+        req.sys.flags = DOMAINS_LIST_FLAGS_SET_TYPE(0, FASTRPC_ALL_DOMAINS);
+        if (remote_system_request(&req) != 0)
+            return 1;
+
+        n = req.sys.num_domains;
+        if (n <= 0) {
+            *out = NULL;
+            *num = 0;
+            return 0;
+        }
+
+        d = calloc((size_t)n, sizeof(*d));
+        if (!d)
+            return -1;
+
+        req.sys.domains = d;
+        req.sys.max_domains = n;
+        if (remote_system_request(&req) == 0)
+            break;
+
+        free(d);
+        d = NULL;
+        if (req.sys.num_domains <= n)
+            return 1;
+    }
+    if (!d)
+        return 1;
+
+    n = req.sys.num_domains;
+    *out = calloc((size_t)n, sizeof(**out));
+    if (!*out) {
+        free(d);
+        return -1;
+    }
+
+    for (i = 0; i < n; i++) {
+        strlcpy((*out)[i].info.name, d[i].name, sizeof((*out)[i].info.name));
+        (*out)[i].info.type = (enum DspDomainType)d[i].type;
+        (*out)[i].info.status = d[i].status;
+        (*out)[i].fastrpc_id = d[i].id;
+    }
+    *num = n;
+    free(d);
+    return 0;
+#else
+    (void)out;
+    (void)num;
+    return 1;
+#endif
+}
+
+/*
+ * List the available domains, falling back to the legacy ones when FastRPC
+ * can't enumerate them.  Returns 0 with a heap array in @p out that the
+ * caller frees, or -1 with errno set.
+ */
+static int list_domains(struct domain_entry **out, int *num)
+{
+    int i, ret = fastrpc_list_domains(out, num);
+
+    if (ret <= 0)
+        return ret;
+
+    *out = calloc(NUM_LEGACY_DOMAINS, sizeof(**out));
+    if (!*out)
+        return -1;
+
+    for (i = 0; i < NUM_LEGACY_DOMAINS; i++) {
+        (*out)[i].info = legacy_domains[i];
+        (*out)[i].fastrpc_id = -1;
+    }
+    *num = NUM_LEGACY_DOMAINS;
+    return 0;
+}
+
+int qcom_dsp_get_domains(struct qcom_dsp_domain *domains, int max_domains,
+                         int *num_domains)
+{
+    struct domain_entry *list;
+    int n, i;
+
+    if (!num_domains || max_domains < 0 || (!domains && max_domains)) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    if (list_domains(&list, &n))
+        return -1;
+
+    for (i = 0; i < n && i < max_domains; i++)
+        domains[i] = list[i].info;
+    *num_domains = n;
+
+    free(list);
+    return 0;
+}
+
+/*
  * Open the attachuserpd handle for @p ctx->domain.  Failure isn't fatal:
  * sysmonquery_open() reports whether the domain is actually reachable.
  */

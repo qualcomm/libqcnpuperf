@@ -55,6 +55,28 @@
 #include "qcom_dsp_types.h"
 
 /**
+ * @brief List the DSP domains on this system.
+ *
+ * With FastRPC 1.0.10 or later, this is the list FastRPC discovered, with
+ * names such as "nsp1000".  Older FastRPC can't enumerate domains, so the
+ * list is then the fixed set "adsp" and "cdsp", reported as up whether or
+ * not they're present.
+ *
+ * Pass @p domains as NULL and @p max_domains as 0 to only count the
+ * domains.
+ *
+ * @param domains      Array filled with up to @p max_domains entries, or NULL.
+ * @param max_domains  Number of entries @p domains can hold.
+ * @param num_domains  Set to the number of domains available, which may be
+ *                     more than @p max_domains; only the first
+ *                     @p max_domains are copied then.
+ * @return 0 on success, -1 on failure with errno set (EINVAL for bad
+ *         arguments, ENOMEM).
+ */
+int qcom_dsp_get_domains(struct qcom_dsp_domain *domains, int max_domains,
+                         int *num_domains);
+
+/**
  * @brief Open a session to the specified DSP domain.
  *
  * Establishes a FastRPC connection to the sysmon query interface on the

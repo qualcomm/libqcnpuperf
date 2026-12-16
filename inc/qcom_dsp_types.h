@@ -47,6 +47,34 @@ enum DspDomainId {
     DSP_NPU0 = 3, /**< Compute DSP / NPU (CDSP) */
 };
 
+/** Size of qcom_dsp_domain::name, including the terminating NUL. */
+#define QCOM_DSP_DOMAIN_NAMELEN 32
+
+/**
+ * @brief Kind of DSP behind a domain.
+ *
+ * Values match fastrpc_domain_type in remote.h.  Newer FastRPC releases
+ * may report values not listed here.
+ */
+enum DspDomainType {
+    DSP_TYPE_UNKNOWN = 0, /**< Not reported */
+    DSP_TYPE_NSP     = 1, /**< Compute DSP / NPU (CDSP) */
+    DSP_TYPE_LPASS   = 2, /**< Low-power audio subsystem (ADSP) */
+    DSP_TYPE_SDSP    = 3, /**< Sensors DSP */
+    DSP_TYPE_MDSP    = 4, /**< Modem DSP */
+    DSP_TYPE_HPASS   = 5, /**< High-performance audio subsystem */
+};
+
+/**
+ * @brief A DSP domain reported by qcom_dsp_get_domains().
+ */
+struct qcom_dsp_domain {
+    char               name[QCOM_DSP_DOMAIN_NAMELEN]; /**< FastRPC domain name, e.g. "cdsp" or "nsp1000" */
+    enum DspDomainType type;        /**< Kind of DSP */
+    int                status;      /**< 0 if the DSP is down, non-zero if up */
+    unsigned int       reserved[4]; /**< Reserved, set to 0 */
+};
+
 /**
  * @brief Opaque session context.
  *
