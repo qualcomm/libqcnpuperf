@@ -44,7 +44,7 @@ static const char *domain_to_str(enum DspDomainId domain)
 }
 
 /*TODO: Extend it to other DSPS */ 
-int main(int argc, char *argv[])
+int main(void)
 {
 	struct sysmon_query_prof_data *data;
 	struct qcom_dsp_ctx *ctx;
