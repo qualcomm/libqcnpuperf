@@ -74,14 +74,6 @@ target_link_libraries(qcnpuperf
 )
 
 # ------------------------------------------------------------
-# Compiler flags (optional but typical for shared libs)
-# ------------------------------------------------------------
-
-target_compile_options(qcnpuperf PRIVATE
-    -fPIC
-)
-
-# ------------------------------------------------------------
 # ABI: restrict exported symbols to the documented public API
 # ------------------------------------------------------------
 
