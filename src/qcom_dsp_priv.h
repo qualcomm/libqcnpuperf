@@ -66,5 +66,6 @@ struct qcom_dsp_ctx {
     unsigned int                  arch_ver;  /* cached; 0 = not yet queried */
 };
 
+unsigned int qcom_dsp_decode_arch_version(unsigned int capability);
 enum DspReturnCode qcom_dsp_set_arch_version(struct qcom_dsp_ctx *ctx);
 #endif /* QCOM_DSP_PRIV_H_ */
