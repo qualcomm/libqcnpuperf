@@ -52,10 +52,25 @@ make -j$(nproc)
 ```bash
 sudo make install
 ```
+
+The library can then be used through pkg-config (`qcnpuperf`) or from
+CMake:
+```cmake
+find_package(qcnpuperf 1.0 REQUIRED)
+target_link_libraries(app PRIVATE qcnpuperf::qcnpuperf)
+```
+
 ### Building without the ncurses sample
 If you don't want the sample binary:
 ```bash
 cmake -DQCNPU_PERF_BUILD_TUI=OFF ..
+```
+
+### Strict build
+To build with `-Wall -Wextra` and treat warnings as errors, e.g. before
+submitting a change:
+```bash
+cmake -DQCNPU_PERF_STRICT=ON ..
 ```
 
 ## Runtime Notes
