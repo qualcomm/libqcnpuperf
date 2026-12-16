@@ -10,6 +10,11 @@ project(qcnpuperf
 # Options / paths
 # ------------------------------------------------------------
 option(QCNPU_PERF_BUILD_CLI "Build ncurses-based CLI sample (qcnpuperf_cli)" ON)
+option(QCNPU_PERF_STRICT "Build with -Wall -Wextra and treat warnings as errors" OFF)
+
+if(QCNPU_PERF_STRICT)
+  set(QCNPU_PERF_WARNING_FLAGS -Wall -Wextra -Werror)
+endif()
 
 # Allow overriding FastRPC paths at configure time
 find_path(FASTRPC_INCLUDE_DIR AEEStdDef.h
@@ -73,6 +78,8 @@ target_link_libraries(qcnpuperf
         ${FASTRPC_LIBRARY}
 )
 
+target_compile_options(qcnpuperf PRIVATE ${QCNPU_PERF_WARNING_FLAGS})
+
 # ------------------------------------------------------------
 # ABI: restrict exported symbols to the documented public API
 # ------------------------------------------------------------
@@ -105,6 +112,8 @@ if(QCNPU_PERF_BUILD_CLI)
       qcnpuperf
       ${CURSES_LIBRARIES}
     )
+
+    target_compile_options(qcnpuperf_cli PRIVATE ${QCNPU_PERF_WARNING_FLAGS})
 
     # Optional: install the sample binary
     install(TARGETS qcnpuperf_cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

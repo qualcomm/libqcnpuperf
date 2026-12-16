@@ -58,6 +58,13 @@ If you don't want the sample binary:
 cmake -DQCNPU_PERF_BUILD_TUI=OFF ..
 ```
 
+### Strict build
+To build with `-Wall -Wextra` and treat warnings as errors, e.g. before
+submitting a change:
+```bash
+cmake -DQCNPU_PERF_STRICT=ON ..
+```
+
 ## Runtime Notes
 Ensure FastRPC is available:
 ```bash
