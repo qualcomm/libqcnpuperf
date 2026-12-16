@@ -42,8 +42,8 @@ add_library(qcnpuperf SHARED
 
 set_target_properties(qcnpuperf PROPERTIES
     OUTPUT_NAME qcnpuperf
-    VERSION 1.0
-    SOVERSION 1
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR}
 )
 
 configure_file(
