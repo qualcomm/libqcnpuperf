@@ -28,7 +28,7 @@
 */
 
 /**
- * @file dsp_lib.c
+ * @file qcom_dsp.c
  * @brief DSP library implementation
  * @author Himanshu Keshri (hkeshri@qti.qualcomm.com)
  */
