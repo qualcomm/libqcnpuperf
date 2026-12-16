@@ -52,6 +52,14 @@ make -j$(nproc)
 ```bash
 sudo make install
 ```
+
+The library can then be used through pkg-config (`qcnpuperf`) or from
+CMake:
+```cmake
+find_package(qcnpuperf 1.0 REQUIRED)
+target_link_libraries(app PRIVATE qcnpuperf::qcnpuperf)
+```
+
 ### Building without the ncurses sample
 If you don't want the sample binary:
 ```bash

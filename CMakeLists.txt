@@ -44,6 +44,7 @@ add_library(qcnpuperf SHARED
     src/qcom_dsp_arch.c
     src/dspquery_stub.c
 )
+add_library(qcnpuperf::qcnpuperf ALIAS qcnpuperf)
 
 set_target_properties(qcnpuperf PROPERTIES
     OUTPUT_NAME qcnpuperf
@@ -127,6 +128,7 @@ endif()
 # ------------------------------------------------------------
 
 install(TARGETS qcnpuperf
+    EXPORT qcnpuperfTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
@@ -139,4 +141,33 @@ install(FILES
     inc/qcom_dsp.h
     inc/qcom_dsp_types.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/qcnpuperf
+)
+
+# ------------------------------------------------------------
+# CMake package: find_package(qcnpuperf) -> qcnpuperf::qcnpuperf
+# ------------------------------------------------------------
+include(CMakePackageConfigHelpers)
+
+set(QCNPUPERF_CMAKE_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/qcnpuperf)
+
+install(EXPORT qcnpuperfTargets
+    NAMESPACE qcnpuperf::
+    DESTINATION ${QCNPUPERF_CMAKE_DIR}
+)
+
+configure_package_config_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/qcnpuperfConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/qcnpuperfConfig.cmake
+    INSTALL_DESTINATION ${QCNPUPERF_CMAKE_DIR}
+)
+
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/qcnpuperfConfigVersion.cmake
+    COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/qcnpuperfConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/qcnpuperfConfigVersion.cmake
+    DESTINATION ${QCNPUPERF_CMAKE_DIR}
 )
