@@ -60,6 +60,7 @@ target_include_directories(qcnpuperf
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/inc>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/qcnpuperf>
+    PRIVATE
         ${FASTRPC_INCLUDE_DIR}
 )
 
@@ -106,7 +107,6 @@ if(QCNPU_PERF_BUILD_CLI)
     target_include_directories(qcnpuperf_cli PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/inc
       ${CURSES_INCLUDE_DIRS}
-      ${FASTRPC_INCLUDE_DIR}
     )
 
     target_link_libraries(qcnpuperf_cli PRIVATE
