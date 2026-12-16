@@ -211,13 +211,13 @@ void qcom_dsp_close(struct qcom_dsp_ctx *ctx)
     if (!ctx)
         return;
 
+    /*
+     * qcom_dsp_open() only returns a context once every step succeeded, so
+     * the handle and the profiling buffer are always valid here.
+     */
     sysmonquery_deinit((remote_handle64)ctx->h, 0);
-
-    if (ctx->prof_data)
-        rpcmem_free(ctx->prof_data);
-
-    if (ctx->h)
-        sysmonquery_close((remote_handle64)ctx->h);
+    rpcmem_free(ctx->prof_data);
+    sysmonquery_close((remote_handle64)ctx->h);
 
     close_attach_handle(ctx);
     free(ctx);
