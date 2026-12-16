@@ -57,8 +57,11 @@ struct sysmon_query_prof_data {
     float        reserved9;
 };
 
+/* Longest domain name kept, including the terminating NUL. */
+#define QCOM_DSP_DOMAIN_NAMELEN 32
+
 struct qcom_dsp_ctx {
-    enum DspDomainId              domain_id;
+    char                          domain[QCOM_DSP_DOMAIN_NAMELEN]; /* "cdsp", ... */
     uint64_t                      h;         /* remote_handle64 */
     uint64_t                      attach_h;  /* remote_handle64 */
     int                           attach_h_valid;

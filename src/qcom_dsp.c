@@ -41,6 +41,7 @@
 #include "AEEStdErr.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -80,26 +81,18 @@ static int aee_to_errno(int err)
     }
 }
 
-static void get_full_uri_info(struct qcom_dsp_ctx *ctx, const char *uri,
-                              char *full_uri, int size,
-                              enum DspDomainId domain_id)
+/*
+ * Open the attachuserpd handle for @p ctx->domain.  Failure isn't fatal:
+ * sysmonquery_open() reports whether the domain is actually reachable.
+ */
+static void open_attach_handle(struct qcom_dsp_ctx *ctx)
 {
-    memset(full_uri, 0, (size_t)size);
-    strlcpy(full_uri, uri, (size_t)size);
+    char uri[64];
     remote_handle64 fd;
-    int ret = -1;
 
-    if (domain_id == DSP_ADSP) {
-        strlcat(full_uri, ADSP_DOMAIN, (size_t)size);
-        ret = remote_handle64_open(ITRANSPORT_PREFIX "attachuserpd&_dom=adsp", &fd);
-    } else if (domain_id == DSP_NPU0) {
-        strlcat(full_uri, CDSP_DOMAIN, (size_t)size);
-        ret = remote_handle64_open(ITRANSPORT_PREFIX "attachuserpd&_dom=cdsp", &fd);
-    } else {
-        memset(full_uri, 0, (size_t)size);
-    }
-
-    if (ret == 0) {
+    snprintf(uri, sizeof(uri), ITRANSPORT_PREFIX "attachuserpd&_dom=%s",
+             ctx->domain);
+    if (remote_handle64_open(uri, &fd) == 0) {
         ctx->attach_h = fd;
         ctx->attach_h_valid = 1;
     }
@@ -113,9 +106,13 @@ static void close_attach_handle(struct qcom_dsp_ctx *ctx)
     }
 }
 
-struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id)
+/*
+ * Open a session on the domain called @p name, as accepted by FastRPC's
+ * "&_dom=" URI parameter.  The caller has validated @p name.
+ */
+static struct qcom_dsp_ctx *dsp_open(const char *name)
 {
-    char full_uri[256] = {0};
+    char full_uri[256];
     remote_handle64 h;
     int ret, err;
 
@@ -123,9 +120,10 @@ struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id)
     if (!ctx)
         return NULL;
 
-    ctx->domain_id = domain_id;
+    strlcpy(ctx->domain, name, sizeof(ctx->domain));
 
-    get_full_uri_info(ctx, sysmonquery_URI, full_uri, sizeof(full_uri), domain_id);
+    open_attach_handle(ctx);
+    snprintf(full_uri, sizeof(full_uri), "%s&_dom=%s", sysmonquery_URI, name);
     ret = sysmonquery_open(full_uri, &h);
     if (ret != 0) {
         err = aee_to_errno(ret);
@@ -160,6 +158,19 @@ err_free:
     free(ctx);
     errno = err;
     return NULL;
+}
+
+struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id)
+{
+    switch (domain_id) {
+    case DSP_ADSP:
+        return dsp_open("adsp");
+    case DSP_NPU0:
+        return dsp_open("cdsp");
+    default:
+        errno = EINVAL;
+        return NULL;
+    }
 }
 
 struct sysmon_query_prof_data *qcom_dsp_get_prof_data(struct qcom_dsp_ctx *ctx,

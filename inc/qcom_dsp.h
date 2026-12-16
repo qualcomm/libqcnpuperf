@@ -65,7 +65,8 @@
  * @return Opaque context pointer on success, NULL on failure with errno
  *         set to indicate the error (e.g. ECONNREFUSED if the DSP refused
  *         the session, typically when the process lacks the privileges to
- *         use the requested DSP).  Must be released with qcom_dsp_close().
+ *         use the requested DSP, or EINVAL if @p domain_id isn't one of
+ *         enum DspDomainId).  Must be released with qcom_dsp_close().
  */
 struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id);
 

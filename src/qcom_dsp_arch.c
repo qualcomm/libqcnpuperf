@@ -38,6 +38,7 @@
 
 #include <misc/fastrpc.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 
@@ -48,17 +49,12 @@
 
 enum DspReturnCode qcom_dsp_set_arch_version(struct qcom_dsp_ctx *ctx)
 {
-    const char *dev;
+    char dev[64];
 
     if (!ctx)
         return RETURN_CODE_DSP_LIB_FAIL;
 
-    switch (ctx->domain_id) {
-    case DSP_ADSP: dev = "/dev/fastrpc-adsp"; break;
-    case DSP_NPU0: dev = "/dev/fastrpc-cdsp"; break;
-    default:       return RETURN_CODE_DSP_LIB_FAIL;
-    }
-
+    snprintf(dev, sizeof(dev), "/dev/fastrpc-%s", ctx->domain);
     int fd = open(dev, O_RDONLY);
     if (fd < 0)
         return RETURN_CODE_DSP_LIB_FAIL;
