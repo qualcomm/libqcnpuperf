@@ -19,6 +19,14 @@ find_path(FASTRPC_INCLUDE_DIR AEEStdDef.h
 find_library(FASTRPC_LIBRARY NAMES cdsprpc
     PATHS /usr/lib /usr/local/lib /usr/lib/aarch64-linux-gnu/
 )
+
+if(NOT FASTRPC_INCLUDE_DIR OR NOT FASTRPC_LIBRARY)
+  message(FATAL_ERROR
+    "FastRPC not found (FASTRPC_INCLUDE_DIR=${FASTRPC_INCLUDE_DIR}, "
+    "FASTRPC_LIBRARY=${FASTRPC_LIBRARY}). Install libfastrpc-dev, or set "
+    "FASTRPC_INCLUDE_DIR to the directory containing AEEStdDef.h and "
+    "FASTRPC_LIBRARY to the path of libcdsprpc.so.")
+endif()
 # Install locations (can be overridden via CMAKE_INSTALL_PREFIX)
 include(GNUInstallDirs)
 
