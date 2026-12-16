@@ -64,17 +64,4 @@ struct qcom_dsp_ctx;
  */
 struct sysmon_query_prof_data;
 
-/**
- * @brief Return codes for internal DSP library operations.
- */
-enum DspReturnCode {
-    RETURN_CODE_DSP_LIB_SUCCESS = 0,              /**< Operation succeeded */
-    RETURN_CODE_DSP_LIB_FAIL = 1,                 /**< Generic failure */
-    RETURN_CODE_DSP_SYSMON_QUERY_OPEN_FAILED,     /**< FastRPC handle open failed */
-    RETURN_CODE_DSP_SYSMON_QUERY_INIT_FAILED,     /**< Sysmon query init failed */
-    RETURN_CODE_DSP_SYSMON_QUERY_RPC_MEM_ALLOC_FAILED, /**< Shared memory allocation failed */
-    RETURN_CODE_DSP_SYSMON_QUERY_GET_PROF_DATA_FAILED,  /**< Profiling data query failed */
-    RETURN_CODE_DSP_SYSMON_QUERY_DEINIT_FAILED,   /**< Sysmon query deinit failed */
-};
-
 #endif /* QCOM_DSP_TYPES_H_ */
