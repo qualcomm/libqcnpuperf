@@ -55,7 +55,7 @@ sudo make install
 ### Building without the ncurses sample
 If you don't want the sample binary:
 ```bash
-cmake -DQCNPU_PERF_BUILD_TUI=OFF ..
+cmake -DQCNPU_PERF_BUILD_CLI=OFF ..
 ```
 
 ## Runtime Notes
