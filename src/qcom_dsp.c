@@ -251,10 +251,27 @@ static void close_attach_handle(struct qcom_dsp_ctx *ctx)
 }
 
 /*
- * Open a session on the domain called @p name, as accepted by FastRPC's
- * "&_dom=" URI parameter.  The caller has validated @p name.
+ * Read the arch version of a domain FastRPC listed, by its logical id.
+ * Its name doesn't match a /dev/fastrpc-* node, so the ioctl used for the
+ * legacy domains can't be used.
  */
-static struct qcom_dsp_ctx *dsp_open(const char *name)
+static void set_arch_version_by_id(struct qcom_dsp_ctx *ctx, int fastrpc_id)
+{
+    struct remote_dsp_capability cap = {
+        .domain = (uint32_t)fastrpc_id,
+        .attribute_ID = ARCH_VER,
+    };
+
+    if (remote_handle_control(DSPRPC_GET_DSP_INFO, &cap, sizeof(cap)) == 0)
+        ctx->arch_ver = qcom_dsp_decode_arch_version(cap.capability);
+}
+
+/*
+ * Open a session on the domain called @p name, as accepted by FastRPC's
+ * "&_dom=" URI parameter.  @p fastrpc_id is the domain's logical id if
+ * FastRPC listed it, else -1.  The caller has validated @p name.
+ */
+static struct qcom_dsp_ctx *dsp_open(const char *name, int fastrpc_id)
 {
     char full_uri[256];
     remote_handle64 h;
@@ -289,7 +306,10 @@ static struct qcom_dsp_ctx *dsp_open(const char *name)
         goto err_deinit;
     }
 
-    qcom_dsp_set_arch_version(ctx);
+    if (fastrpc_id < 0)
+        qcom_dsp_set_arch_version(ctx);
+    else
+        set_arch_version_by_id(ctx, fastrpc_id);
     memset(ctx->prof_data, 0, sizeof(struct sysmon_query_prof_data));
     return ctx;
 
@@ -308,13 +328,45 @@ struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id)
 {
     switch (domain_id) {
     case DSP_ADSP:
-        return dsp_open("adsp");
+        return dsp_open("adsp", -1);
     case DSP_NPU0:
-        return dsp_open("cdsp");
+        return dsp_open("cdsp", -1);
     default:
         errno = EINVAL;
         return NULL;
     }
+}
+
+struct qcom_dsp_ctx *qcom_dsp_open_by_name(const char *name)
+{
+    struct domain_entry *list;
+    int n, i, id = -2;
+
+    if (!name || !*name || strlen(name) >= QCOM_DSP_DOMAIN_NAMELEN) {
+        errno = EINVAL;
+        return NULL;
+    }
+
+    /* Every libcdsprpc accepts the legacy names, listed or not. */
+    for (i = 0; i < NUM_LEGACY_DOMAINS; i++)
+        if (!strcmp(name, legacy_domains[i].name))
+            return dsp_open(name, -1);
+
+    if (list_domains(&list, &n))
+        return NULL;
+    for (i = 0; i < n; i++) {
+        if (!strcmp(name, list[i].info.name)) {
+            id = list[i].fastrpc_id;
+            break;
+        }
+    }
+    free(list);
+
+    if (id == -2) {
+        errno = ENODEV;
+        return NULL;
+    }
+    return dsp_open(name, id);
 }
 
 struct sysmon_query_prof_data *qcom_dsp_get_prof_data(struct qcom_dsp_ctx *ctx,
