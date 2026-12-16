@@ -29,38 +29,74 @@
 
 #include "qcom_dsp.h"
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <ncurses.h>
 
-static const char *domain_to_str(enum DspDomainId domain)
+static int list_domains(void)
 {
-	switch (domain) {
-	case DSP_ADSP: return "ADSP";
-	case DSP_NPU0: return "NPU0 (CDSP)";
-	default:       return "UNKNOWN";
+	struct qcom_dsp_domain *domains;
+	int n, i;
+
+	if (qcom_dsp_get_domains(NULL, 0, &n) != 0)
+		goto err;
+
+	domains = calloc(n > 0 ? (size_t)n : 1, sizeof(*domains));
+	if (!domains)
+		goto err;
+
+	if (qcom_dsp_get_domains(domains, n, &n) != 0) {
+		free(domains);
+		goto err;
 	}
+
+	for (i = 0; i < n; i++)
+		printf("%s\t%s\n", domains[i].name, domains[i].status ? "up" : "down");
+
+	free(domains);
+	return EXIT_SUCCESS;
+
+err:
+	fprintf(stderr, "qcnpuperf_cli: failed to list domains: %s\n",
+		strerror(errno));
+	return EXIT_FAILURE;
 }
 
-/*TODO: Extend it to other DSPS */ 
 int main(int argc, char *argv[])
 {
 	struct sysmon_query_prof_data *data;
 	struct qcom_dsp_ctx *ctx;
+	const char *domain = "cdsp";
 	int no_metrics = 0;
 	int err;
+
+	if (argc == 2 && !strcmp(argv[1], "-l"))
+		return list_domains();
+	if (argc == 2 && argv[1][0] != '-') {
+		domain = argv[1];
+	} else if (argc != 1) {
+		fprintf(stderr, "usage: qcnpuperf_cli [domain]\n"
+			"       qcnpuperf_cli -l\n\n"
+			"Show the load of a DSP domain (default: cdsp), or list the\n"
+			"available domains with -l.\n");
+		return EXIT_FAILURE;
+	}
 
 	/*
 	 * Open the DSP before initializing curses so that errors are printed
 	 * to the regular screen rather than to the curses screen, which goes
 	 * away on endwin().
 	 */
-	ctx = qcom_dsp_open(DSP_NPU0);
+	ctx = qcom_dsp_open_by_name(domain);
 	if (!ctx) {
 		err = errno;
 		fprintf(stderr, "qcnpuperf_cli: failed to open %s: %s\n",
-			domain_to_str(DSP_NPU0), strerror(err));
+			domain, strerror(err));
+		if (err == ENODEV)
+			fprintf(stderr, "qcnpuperf_cli: run 'qcnpuperf_cli -l' to "
+				"list the available domains\n");
 		if (err == ECONNREFUSED)
 			fprintf(stderr, "qcnpuperf_cli: the DSP refused the session; "
 				"this usually means the process isn't privileged "
@@ -86,7 +122,7 @@ int main(int argc, char *argv[])
 			return EXIT_FAILURE;
 		}
 
-		mvprintw(0, 0, "----------------- %s Stats ---------------------\n", domain_to_str(DSP_NPU0));
+		mvprintw(0, 0, "----------------- %s Stats ---------------------\n", domain);
 		mvprintw(1, 0, "Q6 Utilization        : %.2f %%\n", qcom_dsp_prof_get_q6_utilization(data));
 		mvprintw(2, 0, "Q6 Clock              : %u kHz\n",  qcom_dsp_prof_get_q6_clock(data));
 		mvprintw(3, 0, "HVX Utilization       : %.2f %%\n", qcom_dsp_prof_get_hvx_utilization(data));

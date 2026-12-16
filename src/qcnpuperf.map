@@ -11,3 +11,9 @@ LIBQCNPUPERF_1.0 {
     local:
         *;
 };
+
+LIBQCNPUPERF_1.1 {
+    global:
+        qcom_dsp_get_domains;
+        qcom_dsp_open_by_name;
+} LIBQCNPUPERF_1.0;

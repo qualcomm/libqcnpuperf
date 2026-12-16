@@ -41,6 +41,7 @@
 #include "AEEStdErr.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -80,26 +81,162 @@ static int aee_to_errno(int err)
     }
 }
 
-static void get_full_uri_info(struct qcom_dsp_ctx *ctx, const char *uri,
-                              char *full_uri, int size,
-                              enum DspDomainId domain_id)
-{
-    memset(full_uri, 0, (size_t)size);
-    strlcpy(full_uri, uri, (size_t)size);
-    remote_handle64 fd;
-    int ret = -1;
+/*
+ * Domains that every libcdsprpc accepts by name.  Reported as the domain
+ * list when FastRPC can't enumerate domains itself.  Their status isn't
+ * known, so they're reported as up.
+ */
+static const struct qcom_dsp_domain legacy_domains[] = {
+    { .name = "adsp", .type = DSP_TYPE_LPASS, .status = 1 },
+    { .name = "cdsp", .type = DSP_TYPE_NSP,   .status = 1 },
+};
 
-    if (domain_id == DSP_ADSP) {
-        strlcat(full_uri, ADSP_DOMAIN, (size_t)size);
-        ret = remote_handle64_open(ITRANSPORT_PREFIX "attachuserpd&_dom=adsp", &fd);
-    } else if (domain_id == DSP_NPU0) {
-        strlcat(full_uri, CDSP_DOMAIN, (size_t)size);
-        ret = remote_handle64_open(ITRANSPORT_PREFIX "attachuserpd&_dom=cdsp", &fd);
-    } else {
-        memset(full_uri, 0, (size_t)size);
+#define NUM_LEGACY_DOMAINS (int)(sizeof(legacy_domains) / sizeof(legacy_domains[0]))
+
+/*
+ * remote_system_request() and its FASTRPC_GET_DOMAINS request first shipped
+ * in FastRPC 1.0.10, along with DOMAINS_LIST_FLAGS_TYPE_POS, which is what
+ * tells the headers apart.  The reference is weak so that the library still
+ * loads against an older libcdsprpc; it's NULL there.
+ */
+#ifdef DOMAINS_LIST_FLAGS_TYPE_POS
+#define HAVE_REMOTE_SYSTEM_REQUEST 1
+#pragma weak remote_system_request
+#endif
+
+struct domain_entry {
+    struct qcom_dsp_domain info;
+    int fastrpc_id; /* logical domain id from FastRPC, -1 if not listed by it */
+};
+
+/*
+ * Ask FastRPC for its domain list.  Returns 0 with a heap array in
+ * @p out (NULL when empty), 1 when FastRPC can't enumerate domains, or -1
+ * with errno set.
+ */
+static int fastrpc_list_domains(struct domain_entry **out, int *num)
+{
+#ifdef HAVE_REMOTE_SYSTEM_REQUEST
+    fastrpc_domain *d = NULL;
+    system_req_payload req;
+    int n = 0, i, tries;
+
+    if (!remote_system_request)
+        return 1;
+
+    /* The list can grow between the two calls; retry a few times. */
+    for (tries = 0; tries < 3; tries++) {
+        memset(&req, 0, sizeof(req));
+        req.id = FASTRPC_GET_DOMAINS;
+        req.sys.flags = DOMAINS_LIST_FLAGS_SET_TYPE(0, FASTRPC_ALL_DOMAINS);
+        if (remote_system_request(&req) != 0)
+            return 1;
+
+        n = req.sys.num_domains;
+        if (n <= 0) {
+            *out = NULL;
+            *num = 0;
+            return 0;
+        }
+
+        d = calloc((size_t)n, sizeof(*d));
+        if (!d)
+            return -1;
+
+        req.sys.domains = d;
+        req.sys.max_domains = n;
+        if (remote_system_request(&req) == 0)
+            break;
+
+        free(d);
+        d = NULL;
+        if (req.sys.num_domains <= n)
+            return 1;
+    }
+    if (!d)
+        return 1;
+
+    n = req.sys.num_domains;
+    *out = calloc((size_t)n, sizeof(**out));
+    if (!*out) {
+        free(d);
+        return -1;
     }
 
-    if (ret == 0) {
+    for (i = 0; i < n; i++) {
+        strlcpy((*out)[i].info.name, d[i].name, sizeof((*out)[i].info.name));
+        (*out)[i].info.type = (enum DspDomainType)d[i].type;
+        (*out)[i].info.status = d[i].status;
+        (*out)[i].fastrpc_id = d[i].id;
+    }
+    *num = n;
+    free(d);
+    return 0;
+#else
+    (void)out;
+    (void)num;
+    return 1;
+#endif
+}
+
+/*
+ * List the available domains, falling back to the legacy ones when FastRPC
+ * can't enumerate them.  Returns 0 with a heap array in @p out that the
+ * caller frees, or -1 with errno set.
+ */
+static int list_domains(struct domain_entry **out, int *num)
+{
+    int i, ret = fastrpc_list_domains(out, num);
+
+    if (ret <= 0)
+        return ret;
+
+    *out = calloc(NUM_LEGACY_DOMAINS, sizeof(**out));
+    if (!*out)
+        return -1;
+
+    for (i = 0; i < NUM_LEGACY_DOMAINS; i++) {
+        (*out)[i].info = legacy_domains[i];
+        (*out)[i].fastrpc_id = -1;
+    }
+    *num = NUM_LEGACY_DOMAINS;
+    return 0;
+}
+
+int qcom_dsp_get_domains(struct qcom_dsp_domain *domains, int max_domains,
+                         int *num_domains)
+{
+    struct domain_entry *list;
+    int n, i;
+
+    if (!num_domains || max_domains < 0 || (!domains && max_domains)) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    if (list_domains(&list, &n))
+        return -1;
+
+    for (i = 0; i < n && i < max_domains; i++)
+        domains[i] = list[i].info;
+    *num_domains = n;
+
+    free(list);
+    return 0;
+}
+
+/*
+ * Open the attachuserpd handle for @p ctx->domain.  Failure isn't fatal:
+ * sysmonquery_open() reports whether the domain is actually reachable.
+ */
+static void open_attach_handle(struct qcom_dsp_ctx *ctx)
+{
+    char uri[64];
+    remote_handle64 fd;
+
+    snprintf(uri, sizeof(uri), ITRANSPORT_PREFIX "attachuserpd&_dom=%s",
+             ctx->domain);
+    if (remote_handle64_open(uri, &fd) == 0) {
         ctx->attach_h = fd;
         ctx->attach_h_valid = 1;
     }
@@ -113,9 +250,30 @@ static void close_attach_handle(struct qcom_dsp_ctx *ctx)
     }
 }
 
-struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id)
+/*
+ * Read the arch version of a domain FastRPC listed, by its logical id.
+ * Its name doesn't match a /dev/fastrpc-* node, so the ioctl used for the
+ * legacy domains can't be used.
+ */
+static void set_arch_version_by_id(struct qcom_dsp_ctx *ctx, int fastrpc_id)
 {
-    char full_uri[256] = {0};
+    struct remote_dsp_capability cap = {
+        .domain = (uint32_t)fastrpc_id,
+        .attribute_ID = ARCH_VER,
+    };
+
+    if (remote_handle_control(DSPRPC_GET_DSP_INFO, &cap, sizeof(cap)) == 0)
+        ctx->arch_ver = qcom_dsp_decode_arch_version(cap.capability);
+}
+
+/*
+ * Open a session on the domain called @p name, as accepted by FastRPC's
+ * "&_dom=" URI parameter.  @p fastrpc_id is the domain's logical id if
+ * FastRPC listed it, else -1.  The caller has validated @p name.
+ */
+static struct qcom_dsp_ctx *dsp_open(const char *name, int fastrpc_id)
+{
+    char full_uri[256];
     remote_handle64 h;
     int ret, err;
 
@@ -123,9 +281,10 @@ struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id)
     if (!ctx)
         return NULL;
 
-    ctx->domain_id = domain_id;
+    strlcpy(ctx->domain, name, sizeof(ctx->domain));
 
-    get_full_uri_info(ctx, sysmonquery_URI, full_uri, sizeof(full_uri), domain_id);
+    open_attach_handle(ctx);
+    snprintf(full_uri, sizeof(full_uri), "%s&_dom=%s", sysmonquery_URI, name);
     ret = sysmonquery_open(full_uri, &h);
     if (ret != 0) {
         err = aee_to_errno(ret);
@@ -147,7 +306,10 @@ struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id)
         goto err_deinit;
     }
 
-    qcom_dsp_set_arch_version(ctx);
+    if (fastrpc_id < 0)
+        qcom_dsp_set_arch_version(ctx);
+    else
+        set_arch_version_by_id(ctx, fastrpc_id);
     memset(ctx->prof_data, 0, sizeof(struct sysmon_query_prof_data));
     return ctx;
 
@@ -160,6 +322,51 @@ err_free:
     free(ctx);
     errno = err;
     return NULL;
+}
+
+struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id)
+{
+    switch (domain_id) {
+    case DSP_ADSP:
+        return dsp_open("adsp", -1);
+    case DSP_NPU0:
+        return dsp_open("cdsp", -1);
+    default:
+        errno = EINVAL;
+        return NULL;
+    }
+}
+
+struct qcom_dsp_ctx *qcom_dsp_open_by_name(const char *name)
+{
+    struct domain_entry *list;
+    int n, i, id = -2;
+
+    if (!name || !*name || strlen(name) >= QCOM_DSP_DOMAIN_NAMELEN) {
+        errno = EINVAL;
+        return NULL;
+    }
+
+    /* Every libcdsprpc accepts the legacy names, listed or not. */
+    for (i = 0; i < NUM_LEGACY_DOMAINS; i++)
+        if (!strcmp(name, legacy_domains[i].name))
+            return dsp_open(name, -1);
+
+    if (list_domains(&list, &n))
+        return NULL;
+    for (i = 0; i < n; i++) {
+        if (!strcmp(name, list[i].info.name)) {
+            id = list[i].fastrpc_id;
+            break;
+        }
+    }
+    free(list);
+
+    if (id == -2) {
+        errno = ENODEV;
+        return NULL;
+    }
+    return dsp_open(name, id);
 }
 
 struct sysmon_query_prof_data *qcom_dsp_get_prof_data(struct qcom_dsp_ctx *ctx,

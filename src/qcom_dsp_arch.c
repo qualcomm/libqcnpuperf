@@ -38,6 +38,7 @@
 
 #include <misc/fastrpc.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 
@@ -46,19 +47,28 @@
  * in this translation unit. */
 #define ARCH_VER 6
 
+unsigned int qcom_dsp_decode_arch_version(unsigned int capability)
+{
+    /*
+     * The low byte holds the version as two hex digits, e.g. 0x73 for
+     * v73; libcdsprpc formats it with "v%02x".
+     */
+    unsigned int hi = (capability >> 4) & 0xF;
+    unsigned int lo = capability & 0xF;
+
+    if (hi > 9 || lo > 9)
+        return 0;
+    return hi * 10 + lo;
+}
+
 enum DspReturnCode qcom_dsp_set_arch_version(struct qcom_dsp_ctx *ctx)
 {
-    const char *dev;
+    char dev[64];
 
     if (!ctx)
         return RETURN_CODE_DSP_LIB_FAIL;
 
-    switch (ctx->domain_id) {
-    case DSP_ADSP: dev = "/dev/fastrpc-adsp"; break;
-    case DSP_NPU0: dev = "/dev/fastrpc-cdsp"; break;
-    default:       return RETURN_CODE_DSP_LIB_FAIL;
-    }
-
+    snprintf(dev, sizeof(dev), "/dev/fastrpc-%s", ctx->domain);
     int fd = open(dev, O_RDONLY);
     if (fd < 0)
         return RETURN_CODE_DSP_LIB_FAIL;
@@ -69,17 +79,9 @@ enum DspReturnCode qcom_dsp_set_arch_version(struct qcom_dsp_ctx *ctx)
 
     enum DspReturnCode ret = RETURN_CODE_DSP_LIB_FAIL;
     if (ioctl(fd, FASTRPC_IOCTL_GET_DSP_INFO, &cap) == 0) {
-        /*
-         * The low byte holds the version as two hex digits, e.g. 0x73 for
-         * v73; libcdsprpc formats it with "v%02x".
-         */
-        unsigned int hi = (cap.capability >> 4) & 0xF;
-        unsigned int lo = cap.capability & 0xF;
-
-        if (hi <= 9 && lo <= 9) {
-            ctx->arch_ver = hi * 10 + lo;
+        ctx->arch_ver = qcom_dsp_decode_arch_version(cap.capability);
+        if (ctx->arch_ver)
             ret = RETURN_CODE_DSP_LIB_SUCCESS;
-        }
     }
 
     close(fd);

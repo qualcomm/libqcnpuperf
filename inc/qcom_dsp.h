@@ -55,6 +55,28 @@
 #include "qcom_dsp_types.h"
 
 /**
+ * @brief List the DSP domains on this system.
+ *
+ * With FastRPC 1.0.10 or later, this is the list FastRPC discovered, with
+ * names such as "nsp1000".  Older FastRPC can't enumerate domains, so the
+ * list is then the fixed set "adsp" and "cdsp", reported as up whether or
+ * not they're present.
+ *
+ * Pass @p domains as NULL and @p max_domains as 0 to only count the
+ * domains.
+ *
+ * @param domains      Array filled with up to @p max_domains entries, or NULL.
+ * @param max_domains  Number of entries @p domains can hold.
+ * @param num_domains  Set to the number of domains available, which may be
+ *                     more than @p max_domains; only the first
+ *                     @p max_domains are copied then.
+ * @return 0 on success, -1 on failure with errno set (EINVAL for bad
+ *         arguments, ENOMEM).
+ */
+int qcom_dsp_get_domains(struct qcom_dsp_domain *domains, int max_domains,
+                         int *num_domains);
+
+/**
  * @brief Open a session to the specified DSP domain.
  *
  * Establishes a FastRPC connection to the sysmon query interface on the
@@ -65,9 +87,27 @@
  * @return Opaque context pointer on success, NULL on failure with errno
  *         set to indicate the error (e.g. ECONNREFUSED if the DSP refused
  *         the session, typically when the process lacks the privileges to
- *         use the requested DSP).  Must be released with qcom_dsp_close().
+ *         use the requested DSP, or EINVAL if @p domain_id isn't one of
+ *         enum DspDomainId).  Must be released with qcom_dsp_close().
  */
 struct qcom_dsp_ctx *qcom_dsp_open(enum DspDomainId domain_id);
+
+/**
+ * @brief Open a session to a DSP domain by name.
+ *
+ * Like qcom_dsp_open(), but for any domain reported by
+ * qcom_dsp_get_domains(), such as "nsp1001" for a second NPU.  The legacy
+ * names "adsp" and "cdsp" are always accepted, even when FastRPC lists the
+ * same DSPs under newer names.
+ *
+ * @param name  Domain name, e.g. qcom_dsp_domain::name.
+ * @return Opaque context pointer on success, NULL on failure with errno
+ *         set to indicate the error: EINVAL if @p name is NULL, empty or
+ *         too long, ENODEV if no such domain is listed, or any error
+ *         qcom_dsp_open() can report.  Must be released with
+ *         qcom_dsp_close().
+ */
+struct qcom_dsp_ctx *qcom_dsp_open_by_name(const char *name);
 
 /**
  * @brief Query the DSP for a fresh set of profiling metrics.
@@ -114,8 +154,9 @@ float qcom_dsp_prof_get_hmx_utilization(const struct sysmon_query_prof_data *dat
 /**
  * @brief Return the Hexagon processor architecture version.
  *
- * The version is read from the kernel via FASTRPC_IOCTL_GET_DSP_INFO at
- * qcom_dsp_open() time and cached in the context.  Typical values are 73
+ * The version is read when the session is opened and cached in the
+ * context: from the kernel via FASTRPC_IOCTL_GET_DSP_INFO for "adsp" and
+ * "cdsp", and from FastRPC for domains it listed.  Typical values are 73
  * (v73), 75 (v75) or 81 (v81).
  *
  * @param ctx  Context obtained from qcom_dsp_open(). May be NULL.
